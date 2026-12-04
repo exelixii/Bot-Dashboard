@@ -1,0 +1,40 @@
+BOT DASHBOARD - SETUP (about 10 minutes)
+
+WHAT IT IS
+  index.html + data.json on GitHub Pages. dashboard_collector.py (runs on this PC every 5 minutes) reads the
+  BTC bot's ledger, the Kalshi mirror's state, and asks Kalshi/Novig for fills and balances, then pushes
+  data.json. It is read-only: it places and cancels nothing.
+
+1. NEW REPO
+   On GitHub create a repo (suggested name: bot-dashboard). Clone it to a folder OUTSIDE OneDrive, e.g.
+   C:\bot-dashboard   (git inside OneDrive can corrupt).  In the repo: Settings > Pages > Deploy from branch > main / root.
+   (GitHub Pages sites on a free account are public. Step 3 keeps the data unreadable without a passphrase.)
+
+2. COPY THESE FILES INTO THE CLONE
+   index.html, manifest.json, icon-192.png, icon-512.png, dashboard_collector.py,
+   run_dashboard.bat, test_dashboard.bat, .gitignore, SETUP.txt
+
+3. CONFIG (optional but recommended): create dashboard_config.json in the same folder:
+   {"passphrase": "pick-something-long"}
+   Without it data.json is plain text. The file is in .gitignore, so it is never pushed.
+   The collector assumes your Desktop folders are in C:\Users\l3van\OneDrive\Desktop\ ; if not, add
+   "btc_dir", "mirror_dir", "novig_dir" to the same file.
+
+4. TEST
+   pip install cryptography tzdata       (if not already installed)
+   python dashboard_collector.py --selftest     -> ALL SELFTESTS PASSED
+   test_dashboard.bat                           -> prints what it found, pushes nothing
+   Any section that fails shows its error there and on the page; the others still work.
+
+5. FIRST RUN + SCHEDULE
+   python dashboard_collector.py         (creates the baseline = your reset, writes + pushes data.json)
+   Then, in a Command Prompt:
+   schtasks /create /sc minute /mo 5 /tn "BotDashboard" /tr "C:\bot-dashboard\run_dashboard.bat"
+   (it shows a brief console window each run; log goes to collector.log)
+
+6. PHONE
+   Open https://<your-github-username>.github.io/bot-dashboard/ , enter the passphrase once (the phone remembers it),
+   then "Add to Home screen".
+
+RESET LATER:  python dashboard_collector.py --reset all   (or btc / mirror / novig)
+  Novig profit is the change in cash + open-bet cost, so after you add money run --reset novig.

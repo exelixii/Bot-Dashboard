@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bots">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Bot Dashboard</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#111214; --card:#1a1c1f; --line:#2a2d31; --text:#efefef; --muted:#9c9c9c;
+  --series:#338ced; --good:#0aac23; --bad:#eb6263; --warn:#d28e05;
+}
+@media (prefers-color-scheme: light){
+  :root{ color-scheme: light; --bg:#f4f4f5; --card:#ffffff; --line:#e3e3e6; --text:#191919; --muted:#666666;
+         --series:#257de0; --good:#008a17; --bad:#ec4647; --warn:#b87a00; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:560px;margin:0 auto;padding:12px 14px 40px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:6px 2px 12px}
+h1{font-size:18px;margin:0;font-weight:650}
+.upd{font-size:12px;color:var(--muted);text-align:right}
+.upd.stale{color:var(--bad);font-weight:600}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.lab{font-size:12px;color:var(--muted);margin-bottom:2px}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.tabs{display:flex;gap:6px;margin-bottom:12px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:5}
+.tab{flex:1;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;padding:10px 4px;font:inherit;font-size:14px;
+  display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.tab[aria-selected=true]{border-color:var(--series);box-shadow:inset 0 0 0 1px var(--series)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.ok{background:var(--good)} .dot.bad{background:var(--bad)} .dot.warn{background:var(--warn)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;border:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th{font-weight:500;color:var(--muted);font-size:12px;text-align:right;padding:0 0 6px}
+th:first-child,td:first-child{text-align:left}
+td{padding:7px 0;border-top:1px solid var(--line);text-align:right}
+h2{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin:18px 2px 8px}
+.pos-card{margin-bottom:8px}
+.pos-card .h{font-size:18px;font-weight:700}
+.pos-card .b{margin-top:2px}
+.pos-card .p{color:var(--muted);font-size:14px;margin-top:2px}
+.pos-card .a{margin-top:6px;font-size:14px;padding-top:6px;border-top:1px dashed var(--line)}
+.empty{color:var(--muted);font-size:14px;padding:4px 2px}
+.rec{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.rec:first-child{border-top:0}
+.rec .s{color:var(--muted);font-size:12px}
+.rec .v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.chartbar{display:flex;gap:6px;margin-bottom:6px}
+.rng{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:8px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
+.rng[aria-pressed=true]{color:var(--text);border-color:var(--series)}
+svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;white-space:nowrap}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+.err{border-color:var(--bad);color:var(--text);font-size:13px;margin-bottom:10px}
+.lock{max-width:340px;margin:20vh auto;text-align:center}
+.lock input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;margin:12px 0}
+.lock button{width:100%;padding:12px;border-radius:10px;border:0;background:var(--series);color:#fff;font:inherit;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+"use strict";
+const TZ = "America/Los_Angeles";
+const BOTS = [["btc","BTC Bot"],["mirror","Kalshi Mirror"],["novig","Novig"]];
+let outer = null, data = null, pass = null, tab = "btc", range = "7d", timer = null;
+
+const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money = (x) => x == null ? "—" : (x < 0 ? "-$" : "$") + Math.abs(x).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const signed = (x) => x == null ? "—" : (x > 0 ? "+" : x < 0 ? "-" : "") + "$" + Math.abs(x).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const cls = (x) => x > 0 ? "pos" : x < 0 ? "neg" : "";
+const arrow = (x) => x > 0 ? "▲ " : x < 0 ? "▼ " : "";
+const fmtTime = (t) => new Date(t*1000).toLocaleString("en-US",{timeZone:TZ,month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+function ago(t){ const s = Math.max(0, Date.now()/1000 - t); if (s<90) return "just now"; if (s<5400) return Math.round(s/60)+" min ago";
+  if (s<172800) return Math.round(s/3600)+" h ago"; return Math.round(s/86400)+" d ago"; }
+
+const b64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(o, pw){
+  const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({name:"PBKDF2", salt:b64(o.salt), iterations:o.iter, hash:"SHA-256"}, km, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64(o.iv)}, key, b64(o.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+                set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
+
+async function load(){
+  try {
+    const r = await fetch("data.json?ts=" + Date.now(), {cache:"no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    outer = await r.json();
+  } catch(e){ if (!outer) { show(`<div class="card err">Could not load data.json (${esc(e.message)}). Is the collector pushing?</div>`); } else render(true); return; }
+  if (outer.enc){
+    if (!pass) pass = store.get("dashpass");
+    if (!pass) return askPass();
+    try { data = await decrypt(outer, pass); }
+    catch(e){ store.del("dashpass"); pass = null; return askPass("Wrong passphrase."); }
+  } else data = outer.data;
+  render();
+}
+function askPass(msg){
+  show(`<div class="lock"><h1>Bot Dashboard</h1><form id="f"><input id="pw" type="password" placeholder="Passphrase" autocomplete="current-password" autofocus>
+  <button>Unlock</button></form><div class="note">${esc(msg||"")}</div></div>`);
+  document.getElementById("f").onsubmit = (e) => { e.preventDefault(); pass = document.getElementById("pw").value; store.set("dashpass", pass); load(); };
+}
+function show(html){ const a = document.getElementById("app"); a.innerHTML = html; }
+
+function dotClass(k){ const b = data.bots[k]; if (!b || !b.ok) return "bad"; if (k==="btc") return b.armed ? "ok" : "bad"; return b.armed ? "ok" : "warn"; }
+
+function chart(k){
+  const hi = {btc:1, mirror:2, novig:3}[k];
+  const now = data.generated, span = range==="24h" ? 86400 : range==="7d" ? 7*86400 : Infinity;
+  let pts = data.history.filter(p => p[hi] != null && p[0] >= now - span).map(p => [p[0], p[hi]]);
+  if (pts.length < 2) return `<div class="empty">The chart fills in as the collector runs (every 5 min).</div>`;
+  const W = 340, H = 150, L = 8, R = 8, T = 10, B = 18;
+  const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs); let y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
+  if (y1 - y0 < 0.5) { y1 += 0.25; y0 -= 0.25; }
+  const X = t => L + (W-L-R) * (t-x0) / ((x1-x0)||1), Y = v => T + (H-T-B) * (1 - (v-y0)/(y1-y0));
+  const d = pts.map((p,i) => (i?"L":"M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join(" ");
+  const last = pts[pts.length-1][1];
+  return `<div style="position:relative" id="cw">
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative profit, now ${signed(last)}" id="ch">
+    <line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-dasharray="3 3"/>
+    <path d="${d}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${X(x1)}" cy="${Y(last)}" r="4" fill="var(--series)" stroke="var(--card)" stroke-width="2"/>
+    <text x="${L}" y="${H-3}" fill="var(--muted)" font-size="10">${new Date(x0*1000).toLocaleDateString("en-US",{timeZone:TZ,month:"short",day:"numeric"})}</text>
+    <text x="${W-R}" y="${H-3}" fill="var(--muted)" font-size="10" text-anchor="end">now</text>
+    <text x="${L}" y="${Y(y1)+10}" fill="var(--muted)" font-size="10" stroke="var(--card)" stroke-width="3" paint-order="stroke">${signed(y1)}</text>
+    <line id="cx" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
+  </svg><div class="tip" id="tip" style="display:none"></div></div>`;
+}
+function wireChart(k){
+  const svg = document.getElementById("ch"); if (!svg) return;
+  const hi = {btc:1, mirror:2, novig:3}[k], now = data.generated, span = range==="24h" ? 86400 : range==="7d" ? 7*86400 : Infinity;
+  const pts = data.history.filter(p => p[hi] != null && p[0] >= now - span);
+  const x0 = pts[0][0], x1 = pts[pts.length-1][0], W = 340, L = 8, R = 8, cx = document.getElementById("cx"), tip = document.getElementById("tip"), cw = document.getElementById("cw");
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W;
+    const t = x0 + (px - L) / (W-L-R) * (x1-x0); let best = pts[0];
+    for (const p of pts) if (Math.abs(p[0]-t) < Math.abs(best[0]-t)) best = p;
+    const bx = L + (W-L-R) * (best[0]-x0) / ((x1-x0)||1);
+    cx.setAttribute("x1", bx); cx.setAttribute("x2", bx); cx.style.display = "";
+    tip.style.display = ""; tip.innerHTML = `${esc(fmtTime(best[0]))}<br><b>${signed(best[hi])}</b>`;
+    tip.style.left = Math.min(Math.max(bx/W*r.width - 40, 0), r.width - 110) + "px"; tip.style.top = "0px";
+  };
+  svg.addEventListener("pointermove", move); svg.addEventListener("pointerdown", move);
+  svg.addEventListener("pointerleave", () => { cx.style.display = "none"; tip.style.display = "none"; });
+}
+
+function posCard(p){
+  return `<div class="card pos-card"><div class="h">${esc(p.headline)}</div><div class="b">${esc(p.bet)}</div><div class="p">${esc(p.payout)}</div>
+  ${p.auto_sell ? `<div class="a">↪ ${esc(p.auto_sell.text)} → <b class="${cls(p.auto_sell.profit)}">${signed(p.auto_sell.profit)}</b> if it sells</div>` : ""}</div>`;
+}
+
+function render(offline){
+  const upd = data.generated, stale = Date.now()/1000 - upd > 12*60;
+  let h = `<header><h1>Bot Dashboard</h1><div class="upd ${stale?"stale":""}">${stale?"STALE · ":""}updated ${ago(upd)}<br>${esc(fmtTime(upd))} PT${offline?" (offline)":""}</div></header>`;
+  h += `<div class="sum"><div class="card"><div class="lab">All bots today</div><div class="big ${cls(data.total.today)}">${arrow(data.total.today)}${signed(data.total.today)}</div></div>
+        <div class="card"><div class="lab">All bots lifetime</div><div class="big ${cls(data.total.life)}">${arrow(data.total.life)}${signed(data.total.life)}</div></div></div>`;
+  h += `<div class="tabs" role="tablist">` + BOTS.map(([k,n]) => `<button class="tab" role="tab" data-k="${k}" aria-selected="${tab===k}"><span class="dot ${dotClass(k)}"></span>${n}</button>`).join("") + `</div>`;
+  const b = data.bots[tab];
+  h += `<div id="panel">`;
+  if (b.error) h += `<div class="card err">${b.stale ? "Showing the last good data. " : ""}Problem: ${esc(b.error)}</div>`;
+  if (b.stats){
+    h += `<div class="row"><span class="pill"><span class="dot ${dotClass(tab)}"></span>${esc(b.status_text || "")}</span>
+      <span class="lab">${b.account_cash!=null ? "Account cash " + money(b.account_cash) : b.allowance_left!=null ? "Allowance left " + money(b.allowance_left) : ""}</span></div>`;
+    if (b.status_reason && !b.armed) h += `<div class="note" style="margin:-4px 0 10px">${esc(b.status_reason)}</div>`;
+    h += `<div class="card"><table><thead><tr><th></th><th>Profit</th><th>Wins</th><th>Losses</th><th>Win %</th></tr></thead><tbody>`;
+    for (const [key,name] of [["today","Today"],["ytd","Year"],["life","Lifetime"]]){
+      const s = b.stats[key];
+      h += `<tr><td>${name}</td><td class="${cls(s.pnl)}"><b>${arrow(s.pnl)}${signed(s.pnl)}</b></td><td>${s.wins ?? "—"}</td><td>${s.losses ?? "—"}</td><td>${s.pct==null?"—":s.pct+"%"}</td></tr>`;
+    }
+    h += `</tbody></table>${b.pnl_note ? `<div class="note">${esc(b.pnl_note)}</div>` : ""}
+      <div class="note">Day resets 3 AM Pacific. Counting since ${esc(fmtTime(data.baseline[tab]))} PT.</div></div>`;
+  }
+  h += `<h2>Holding now</h2>` + ((b.open||[]).length ? b.open.map(posCard).join("") : `<div class="empty">Nothing open.</div>`);
+  h += `<h2>Profit over time</h2><div class="card"><div class="chartbar">` + [["24h","24 h"],["7d","7 days"],["all","All"]].map(([r,n]) => `<button class="rng" data-r="${r}" aria-pressed="${range===r}">${n}</button>`).join("") + `</div>${chart(tab)}</div>`;
+  h += `<h2>Recent</h2><div class="card">` + ((b.recent||[]).length ? b.recent.map(r => `<div class="rec"><div>${esc(r.label)}<div class="s">${esc(fmtTime(r.t))}${r.how ? " · " + esc(r.how) : ""}</div></div>${r.pnl==null ? `<div class="v">&nbsp;</div>` : `<div class="v ${cls(r.pnl)}">${arrow(r.pnl)}${signed(r.pnl)}</div>`}</div>`).join("") : `<div class="empty">Nothing yet since the reset.</div>`) + `</div>`;
+  h += `</div>`;
+  show(h);
+  document.querySelectorAll(".tab").forEach(el => el.onclick = () => { tab = el.dataset.k; render(); });
+  document.querySelectorAll(".rng").forEach(el => el.onclick = () => { range = el.dataset.r; render(); });
+  wireChart(tab);
+}
+load();
+timer = setInterval(load, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

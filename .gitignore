@@ -1,0 +1,8 @@
+dashboard_config.json
+dashboard_baseline.json
+dashboard_history.json
+dashboard_lastgood.json
+collector.log
+__pycache__/
+*.pem
+.env
