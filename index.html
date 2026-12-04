@@ -169,6 +169,7 @@ function render(offline){
   let h = `<header><h1>Bot Dashboard</h1><div class="upd ${stale?"stale":""}">${stale?"STALE · ":""}updated ${ago(upd)}<br>${esc(fmtTime(upd))} PT${offline?" (offline)":""}</div></header>`;
   h += `<div class="sum"><div class="card"><div class="lab">All bots today</div><div class="big ${cls(data.total.today)}">${arrow(data.total.today)}${signed(data.total.today)}</div></div>
         <div class="card"><div class="lab">All bots lifetime</div><div class="big ${cls(data.total.life)}">${arrow(data.total.life)}${signed(data.total.life)}</div></div></div>`;
+  if ((data.balances||[]).length) h += `<div class="sum">` + data.balances.map(a => `<div class="card"><div class="lab">${esc(a.label)} balance${a.stale?" (old)":""}</div><div class="big">${money(a.total)}</div><div class="note" style="margin-top:2px">${money(a.cash)} cash${a.positions ? " + " + money(a.positions) + " open" : ""}</div></div>`).join("") + `</div>`;
   h += `<div class="tabs" role="tablist">` + BOTS.map(([k,n]) => `<button class="tab" role="tab" data-k="${k}" aria-selected="${tab===k}"><span class="dot ${dotClass(k)}"></span>${n}</button>`).join("") + `</div>`;
   const b = data.bots[tab];
   h += `<div id="panel">`;

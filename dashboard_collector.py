@@ -364,17 +364,19 @@ def mirror_section(cfg, base_at, now, bot_ids):
             state = {}
         closed, opened = mirror_compute(fills, bot_ids, market_of, state.get("rest", {}), base_at, now,
                                         lambda f: km.parse_fill(f, "buy"), km.fee_estimate)
-        cash = None
+        cash, pvalue = None, None
         s, data = km.api(mine, base, "GET", "/portfolio/balance")
         if s == 200 and isinstance(data, dict) and data.get("balance") is not None:
             cash = round(float(data["balance"]) / 100.0, 2)
+            if data.get("portfolio_value") is not None:
+                pvalue = round(float(data["portfolio_value"]) / 100.0, 2)
     finally:
         os.chdir(cwd)
     starts, _ = periods(now, base_at)
     stats = tally([(t, p) for t, p, _, _ in closed], starts)
     recent = [{"t": t, "label": f"{'Bitcoin ' + ('UP' if s == 'yes' else 'DOWN') if tk.startswith('KXBTC15M') else tk}",
                "pnl": round(p, 2), "how": ""} for t, p, tk, s in sorted(closed, reverse=True)[:10]]
-    return {"stats": stats, "open": opened, "recent": recent, "account_cash": cash,
+    return {"stats": stats, "open": opened, "recent": recent, "account_cash": cash, "account_positions": pvalue,
             "_life_pnl": stats["life"]["pnl"], "_today_pnl": stats["today"]["pnl"],
             "armed": not (d / "STOP").exists(),
             "status_text": "Paused (STOP file)" if (d / "STOP").exists() else "Watching"}
@@ -533,8 +535,18 @@ def build(cfg, now=None):
     def tot(key):
         return round(sum((b.get("stats") or {}).get(key, {}).get("pnl", 0) for b in bots.values()), 2)
 
+    def bal(name, label):
+        b = bots[name]
+        cash = b.get("account_cash")
+        pos = b.get("account_positions") if name == "mirror" else round(sum(p["cost"] for p in b.get("open", [])), 2)
+        if cash is None:
+            return None
+        return {"label": label, "cash": cash, "positions": pos,
+                "total": round(cash + (pos or 0), 2), "stale": bool(b.get("stale"))}
+
     payload = {
         "generated": round(now),
+        "balances": [x for x in (bal("mirror", "Kalshi"), bal("novig", "Novig")) if x],
         "baseline": {k: base[k]["at"] for k in ("btc", "mirror", "novig")},
         "total": {"today": tot("today"), "life": tot("life")},
         "bots": {k: {kk: vv for kk, vv in v.items() if not kk.startswith("_")} for k, v in bots.items()},
