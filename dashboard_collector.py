@@ -134,6 +134,19 @@ def ensure_baseline(b, now):
     return b
 
 
+# ---------- manual historical adjustments (profit from before tracking began) -------------------
+
+def apply_adjust(out, amount):
+    """Add a one-off historical amount to a bot's Year and Lifetime profit (never to Today)."""
+    if not amount or not out.get("stats"):
+        return out
+    for k in ("ytd", "life"):
+        out["stats"][k]["pnl"] = round(out["stats"][k]["pnl"] + amount, 2)
+    out["_life_pnl"] = out["stats"]["life"]["pnl"]
+    out["adjustment"] = round(amount, 2)
+    return out
+
+
 # ---------- period math ---------------------------------------------------------------------
 
 def periods(now, base_at):
@@ -512,6 +525,7 @@ def build(cfg, now=None):
                 out, changed = out
                 if changed:
                     save_baseline(base)
+            apply_adjust(out, (base.get("adjust") or {}).get(name, 0))
             out["ok"] = True
             bots[name] = out
             last[name] = out
@@ -609,6 +623,9 @@ def selftest():
     # sells of something bought before the reset are ignored
     c2, o2 = mirror_compute([mk(T1, "yes", "sell", 50, 10, "z", 5000)], set(), lambda t: None, {}, 0, 6000, pf, lambda p, q: 0.0)
     assert not c2 and not o2
+    o = apply_adjust({"stats": {"today": {"pnl": 1.0}, "ytd": {"pnl": 2.0}, "life": {"pnl": 3.0}}}, -77.28)
+    assert o["stats"]["today"]["pnl"] == 1.0 and o["stats"]["ytd"]["pnl"] == -75.28 and o["stats"]["life"]["pnl"] == -74.28 and o["_life_pnl"] == -74.28
+    assert apply_adjust({"stats": {"ytd": {"pnl": 1}, "life": {"pnl": 1}}}, 0)["stats"]["life"]["pnl"] == 1
     # encryption round trip format
     try:
         e = encrypt_payload({"a": 1}, "pw")
@@ -624,11 +641,23 @@ def main():
     ap.add_argument("--no-push", action="store_true")
     ap.add_argument("--reset", choices=["btc", "mirror", "novig", "all"])
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--adjust", nargs=2, metavar=("BOT", "AMOUNT"),
+                    help="add past profit to Year+Lifetime, e.g. --adjust novig 83.41 (btc | mirror | novig)")
     a = ap.parse_args()
     if a.selftest:
         selftest()
         return
     cfg = load_config()
+    if a.adjust:
+        bot, amt = a.adjust[0].lower(), float(a.adjust[1])
+        if bot not in ("btc", "mirror", "novig"):
+            raise SystemExit("BOT must be btc, mirror or novig")
+        b = load_baseline()
+        b.setdefault("adjust", {})[bot] = amt
+        save_baseline(b)
+        (HERE / "dashboard_history.json").write_text("[]")     # chart restarts so it matches the new totals
+        print(f"{bot}: historical adjustment set to {amt:+.2f}. Chart history cleared. Adjustments now:", b["adjust"])
+        return
     if a.reset:
         b = load_baseline()
         for k in (["btc", "mirror", "novig"] if a.reset == "all" else [a.reset]):
