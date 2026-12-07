@@ -72,7 +72,7 @@ svg{width:100%;height:auto;display:block;touch-action:pan-y}
 <script>
 "use strict";
 const TZ = "America/Los_Angeles";
-const BOTS = [["btc","BitBot"],["novig","NoviBot"]];  // Kalshi mirror retired Dec 6
+const BOTS = [["btc","BitBot"],["mirror","Kalshi Mirror"],["novig","NoviBot"]];
 let outer = null, data = null, pass = null, tab = "btc", range = "7d", timer = null;
 
 const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
