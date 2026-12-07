@@ -72,7 +72,7 @@ svg{width:100%;height:auto;display:block;touch-action:pan-y}
 <script>
 "use strict";
 const TZ = "America/Los_Angeles";
-const BOTS = [["btc","BTC Bot"],["mirror","Kalshi Mirror"],["novig","Novig"]];
+const BOTS = [["btc","BTC Bot"],["novig","Novig"]];  // Kalshi mirror retired Dec 6
 let outer = null, data = null, pass = null, tab = "btc", range = "7d", timer = null;
 
 const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
@@ -166,6 +166,7 @@ function posCard(p){
 
 function render(offline){
   const upd = data.generated, stale = Date.now()/1000 - upd > 12*60;
+  if (!data.bots[tab]) tab = BOTS[0][0];
   let h = `<header><h1>Bot Dashboard</h1><div class="upd ${stale?"stale":""}">${stale?"STALE · ":""}updated ${ago(upd)}<br>${esc(fmtTime(upd))} PT${offline?" (offline)":""}</div></header>`;
   h += `<div class="sum"><div class="card"><div class="lab">All bots today</div><div class="big ${cls(data.total.today)}">${arrow(data.total.today)}${signed(data.total.today)}</div></div>
         <div class="card"><div class="lab">All bots lifetime</div><div class="big ${cls(data.total.life)}">${arrow(data.total.life)}${signed(data.total.life)}</div></div></div>`;
