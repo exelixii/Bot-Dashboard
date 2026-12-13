@@ -49,7 +49,6 @@ DEFAULTS = {
     "repo_dir": str(HERE),
     "passphrase": "",          # empty = data.json is readable by anyone with the URL
     "push": True,
-    "data_branch": "data",     # push data.json to this branch (no Pages rebuild); "" = old behaviour (commit to main)
 }
 MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
@@ -485,33 +484,6 @@ def prune_history(h, now):
     return keep[-6000:]
 
 
-def git_push_data(repo, fname, branch):
-    """Publish fname as the ONLY file on a single-commit branch (force-pushed).
-
-    Uses git plumbing, so the working tree, index and main branch are never touched, and updating the
-    data does not trigger a GitHub Pages rebuild (Pages only builds from main). Because each update
-    replaces the branch with one fresh commit, the repo also stops growing by a commit every 5 minutes.
-    """
-    def run(*a, inp=None):
-        return subprocess.run(["git", *a], cwd=repo, capture_output=True, text=True, timeout=90, input=inp)
-    r = run("hash-object", "-w", fname)
-    if r.returncode != 0:
-        return "DATA PUSH FAILED (hash-object): " + (r.stderr or r.stdout).strip()[:300]
-    blob = r.stdout.strip()
-    r = run("mktree", inp="100644 blob %s\t%s\n" % (blob, fname))
-    if r.returncode != 0:
-        return "DATA PUSH FAILED (mktree): " + (r.stderr or r.stdout).strip()[:300]
-    tree = r.stdout.strip()
-    r = run("commit-tree", tree, "-m", "dashboard data " + datetime.now(PT).strftime("%Y-%m-%d %H:%M"))
-    if r.returncode != 0:
-        return "DATA PUSH FAILED (commit-tree): " + (r.stderr or r.stdout).strip()[:300]
-    commit = r.stdout.strip()
-    r = run("push", "--force", "origin", "%s:refs/heads/%s" % (commit, branch))
-    if r.returncode != 0:
-        r = run("push", "--force", "origin", "%s:refs/heads/%s" % (commit, branch))
-    return "pushed to " + branch if r.returncode == 0 else "DATA PUSH FAILED: " + (r.stderr or r.stdout).strip()[:300]
-
-
 def git_push(repo, files):
     def run(*a):
         return subprocess.run(["git", *a], cwd=repo, capture_output=True, text=True, timeout=90)
@@ -702,10 +674,7 @@ def main():
     out = write_output(cfg, payload)
     msg = "written (not pushed)"
     if cfg.get("push", True) and not a.no_push:
-        if cfg.get("data_branch"):
-            msg = git_push_data(cfg["repo_dir"], "data.json", cfg["data_branch"])
-        else:
-            msg = git_push(cfg["repo_dir"], ["data.json"])
+        msg = git_push(cfg["repo_dir"], ["data.json"])
     print(time.strftime("%H:%M:%S"), "data.json", msg, "| errors:", payload["errors"] or "none")
 
 
