@@ -274,8 +274,7 @@ function render(){
       const s = b.stats[key];
       h += `<tr><td>${name}</td><td class="${cls(s.pnl)}"><b>${arrow(s.pnl)}${signed(s.pnl)}</b></td><td>${s.wins ?? "—"}</td><td>${s.losses ?? "—"}</td><td>${s.pct==null?"—":s.pct+"%"}</td></tr>`;
     }
-    h += `</tbody></table>${b.pnl_note ? `<div class="note">${esc(b.pnl_note)}</div>` : ""}
-      <div class="note">Day resets 3 AM Pacific. Counting since ${esc(fmtTime(data.baseline[tab]))} PT.</div></div>`;
+    h += `</tbody></table></div>`;
   }
   h += `<h2>Holding now</h2>` + ((b.open||[]).length ? b.open.map(posCard).join("") : `<div class="empty">Nothing open.</div>`);
   h += `<h2>Profit over time</h2><div class="card"><div class="chartbar">` + [["24h","24 h"],["7d","7 days"],["all","All"]].map(([r,n]) => `<button class="rng" data-r="${r}" aria-pressed="${range===r}">${n}</button>`).join("") + `</div>${chart(tab)}</div>`;
