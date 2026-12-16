@@ -65,15 +65,32 @@ svg{width:100%;height:auto;display:block;touch-action:pan-y}
 .lock{max-width:340px;margin:20vh auto;text-align:center}
 .lock input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;margin:12px 0}
 .lock button{width:100%;padding:12px;border-radius:10px;border:0;background:var(--series);color:#fff;font:inherit;font-weight:600}
+.feed{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;font-size:13px;color:var(--muted)}
+.feed button,#login button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--series);padding:9px 12px;font:inherit}
+#login{margin:8px 0 16px}
+#login input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;margin:6px 0}
+#login button[type=submit]{background:var(--series);color:white}
+#feedError{font-size:13px;color:var(--bad)}
 </style>
 </head>
 <body>
-<div class="wrap" id="app"></div>
+<div class="wrap">
+  <div class="feed"><span id="feedStatus">Connecting…</span><button id="feedAction">Enable live updates</button></div>
+  <form class="card" id="login" hidden>
+    <strong>Sign in for live updates</strong>
+    <div class="note">Use your Firebase dashboard login. Your existing dashboard passphrase still unlocks the encrypted data.</div>
+    <input type="email" id="email" autocomplete="username" placeholder="Email" aria-label="Email" required>
+    <input type="password" id="password" autocomplete="current-password" placeholder="Firebase password" aria-label="Firebase password" required>
+    <button type="submit">Sign in</button> <button type="button" id="cancel">Cancel</button>
+  </form>
+  <div id="feedError" role="alert"></div>
+  <div id="app"></div>
+</div>
 <script>
 "use strict";
 const TZ = "America/Los_Angeles";
 const BOTS = [["btc","BitBot"],["mirror","Kalshi Mirror"],["novig","NoviBot"]];
-let outer = null, data = null, pass = null, tab = "btc", range = "7d", timer = null;
+let data = null, pass = null, tab = "btc", range = "7d";
 
 const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -95,24 +112,95 @@ async function decrypt(o, pw){
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 
-async function load(){
+// Both feeds use the same encrypted dashboard data. Prefer the newest valid snapshot.
+const byId = id => document.getElementById(id);
+const login = byId("login"), action = byId("feedAction"), statusText = byId("feedStatus");
+const feedError = byId("feedError");
+let sdk, signedIn = false, unsubscribe, pendingLive, backup, source, loading = false;
+let lastPoll = 0, revision = 0, cache = {}, backupFailed = false;
+const seconds = () => Date.now()/1000;
+const healthy = () => source === "live" && seconds()-data.generated < 60;
+
+function showStatus(){
+  const active = healthy();
+  statusText.className = active ? "pos" : signedIn ? "neg" : "";
+  statusText.textContent = active ? "Live · accounts checked " + Math.max(0,Math.floor(seconds()-data.accountsChecked)) + "s ago"
+    : (signedIn ? "Live delayed · " : "") + (source === "live" ? "Last live snapshot" : "5 min feed");
+  const upd = byId("updated");
+  if (data && upd){
+    byId("checkedAt").textContent = fmtTime(data.generated)+" PT";
+    const stale = seconds()-data.generated > (source === "live" ? 60 : 720);
+    upd.classList.toggle("stale", stale);
+    upd.textContent = (stale ? "STALE · " : "") + "updated " + ago(data.generated) +
+      (backupFailed && !active ? " (offline)" : "");
+  }
+}
+
+async function displayLatest(){
+  const useLive = pendingLive && (!backup || pendingLive.generated >= backup.generated);
+  const snapshot = useLive ? pendingLive : backup;
+  if (!snapshot || (data && snapshot.generated < data.generated)) return;
+  const id = ++revision;
+  pass ||= store.get("dashpass");
+  if (!pass) { if (!byId("pw")) askPass(); return; }
   try {
-    const r = await fetch("data.json?ts=" + Date.now(), {cache:"no-store"});
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    outer = await r.json();
-  } catch(e){ if (!outer) { show(`<div class="card err">Could not load data.json (${esc(e.message)}). Is the collector pushing?</div>`); } else render(true); return; }
-  if (outer.enc){
-    if (!pass) pass = store.get("dashpass");
-    if (!pass) return askPass();
-    try { data = await decrypt(outer, pass); }
-    catch(e){ store.del("dashpass"); pass = null; return askPass("Wrong passphrase."); }
-  } else data = outer.data;
-  render();
+    let next;
+    if (useLive){
+      const decoded = {};
+      for (const part of ["state","history"]){
+        const box = snapshot[part];
+        if (!box?.enc) throw new Error("Incomplete live snapshot");
+        decoded[part] = cache[part]?.ct === box.ct ? cache[part] : {ct:box.ct, value:await decrypt(box,pass)};
+      }
+      if (id !== revision) return;
+      cache = decoded;
+      next = {...decoded.state.value, history:decoded.history.value, generated:snapshot.generated,
+              accountsChecked:snapshot.accountsChecked || snapshot.generated};
+    } else {
+      next = await decrypt(snapshot,pass);
+    }
+    if (id !== revision) return;
+    if (!next?.bots || !Array.isArray(next.history)) throw new Error("Invalid snapshot");
+    const redraw = !data || data.bots !== next.bots || data.history !== next.history;
+    data = next;
+    source = useLive ? "live" : "backup";
+    store.set("dashpass",pass);
+    if (redraw) render();
+    showStatus();
+  } catch {
+    if (id !== revision) return;
+    if (useLive) {
+      pendingLive = null;
+      feedError.textContent = "Could not unlock live data. Checking the five-minute feed.";
+      if (backup) return displayLatest();
+      return load();
+    }
+    if (data) return;
+    store.del("dashpass"); pass = null; askPass("Check your dashboard passphrase.");
+  }
+}
+
+async function load(){
+  if (loading || healthy()) return;
+  loading = true;
+  lastPoll = seconds();
+  try {
+    const r = await fetch("data.json?ts=" + Date.now(), {cache:"no-store", signal:AbortSignal.timeout(15000)});
+    if (!r.ok) throw new Error();
+    const snapshot = await r.json();
+    if (!snapshot?.enc || !snapshot.generated) throw new Error();
+    backupFailed = false;
+    backup = snapshot;
+    if (!healthy()) await displayLatest();
+  } catch {
+    backupFailed = true;
+    if (!data && !byId("pw")) show('<div class="card err">Five-minute feed unavailable. Retrying automatically.</div>');
+  } finally { loading = false; showStatus(); }
 }
 function askPass(msg){
   show(`<div class="lock"><h1>Bot Dashboard</h1><form id="f"><input id="pw" type="password" placeholder="Passphrase" autocomplete="current-password" autofocus>
   <button>Unlock</button></form><div class="note">${esc(msg||"")}</div></div>`);
-  document.getElementById("f").onsubmit = (e) => { e.preventDefault(); pass = document.getElementById("pw").value; store.set("dashpass", pass); load(); };
+  document.getElementById("f").onsubmit = (e) => { e.preventDefault(); pass = byId("pw").value; displayLatest(); };
 }
 function show(html){ const a = document.getElementById("app"); a.innerHTML = html; }
 
@@ -164,10 +252,9 @@ function posCard(p){
   ${p.auto_sell ? `<div class="a">↪ ${esc(p.auto_sell.text)} → <b class="${cls(p.auto_sell.profit)}">${signed(p.auto_sell.profit)}</b> if it sells</div>` : ""}</div>`;
 }
 
-function render(offline){
-  const upd = data.generated, stale = Date.now()/1000 - upd > 12*60;
+function render(){
   if (!data.bots[tab]) tab = BOTS[0][0];
-  let h = `<header><h1>Bot Dashboard</h1><div class="upd ${stale?"stale":""}">${stale?"STALE · ":""}updated ${ago(upd)}<br>${esc(fmtTime(upd))} PT${offline?" (offline)":""}</div></header>`;
+  let h = `<header><h1>Bot Dashboard</h1><div class="upd"><span id="updated"></span><br><span id="checkedAt"></span></div></header>`;
   h += `<div class="sum"><div class="card"><div class="lab">All bots today</div><div class="big ${cls(data.total.today)}">${arrow(data.total.today)}${signed(data.total.today)}</div></div>
         <div class="card"><div class="lab">All bots lifetime</div><div class="big ${cls(data.total.life)}">${arrow(data.total.life)}${signed(data.total.life)}</div></div></div>`;
   if ((data.balances||[]).length) h += `<div class="sum">` + data.balances.map(a => `<div class="card"><div class="lab">${esc(a.label)} balance${a.stale?" (old)":""}</div><div class="big">${money(a.total)}</div><div class="note" style="margin-top:2px">${money(a.cash)} cash${a.positions ? " + " + money(a.positions) + " open" : ""}</div></div>`).join("") + `</div>`;
@@ -192,13 +279,94 @@ function render(offline){
   h += `<h2>Recent</h2><div class="card">` + ((b.recent||[]).length ? b.recent.map(r => `<div class="rec"><div>${esc(r.label)}<div class="s">${esc(fmtTime(r.t))}${r.how ? " · " + esc(r.how) : ""}</div></div>${r.pnl==null ? `<div class="v">&nbsp;</div>` : `<div class="v ${cls(r.pnl)}">${arrow(r.pnl)}${signed(r.pnl)}</div>`}</div>`).join("") : `<div class="empty">Nothing yet since the reset.</div>`) + `</div>`;
   h += `</div>`;
   show(h);
+  showStatus();
   document.querySelectorAll(".tab").forEach(el => el.onclick = () => { tab = el.dataset.k; render(); });
   document.querySelectorAll(".rng").forEach(el => el.onclick = () => { range = el.dataset.r; render(); });
   wireChart(tab);
 }
+function watch(){
+  if (!signedIn || unsubscribe || document.hidden) return;
+  unsubscribe = sdk.onValue(sdk.ref(sdk.db,"dashboard"), snap => {
+    const value = snap.val();
+    if (!value?.generated) return;
+    pendingLive = value;
+    feedError.textContent = "";
+    displayLatest();
+  }, () => {
+    unsubscribe = null;
+    feedError.textContent = "Live access denied. Sign out and check your dashboard account.";
+    load();
+  });
+}
+
+async function connect(){
+  if (sdk) return sdk;
+  const base = "https://www.gstatic.com/firebasejs/13.5.1/";
+  const [app, auth, db, config] = await Promise.all([
+    import(base+"firebase-app.js"), import(base+"firebase-auth.js"), import(base+"firebase-database.js"),
+    fetch("firebase-config.json").then(r => r.json())
+  ]);
+  const instance = app.initializeApp(config);
+  sdk = {auth:auth.getAuth(instance), signIn:auth.signInWithEmailAndPassword, signOut:auth.signOut,
+         db:db.getDatabase(instance), onValue:db.onValue, ref:db.ref};
+  auth.onAuthStateChanged(sdk.auth, user => {
+    unsubscribe?.(); unsubscribe = null;
+    signedIn = !!user;
+    action.textContent = user ? "Sign out" : "Enable live updates";
+    if (user) {
+      store.set("dashLive","1");
+      login.reset(); login.hidden = true;
+      watch();
+    } else {
+      store.del("dashLive");
+      if (pendingLive || source === "live"){
+        ++revision;
+        cache = {}; pendingLive = data = source = null;
+        show("");
+        if (backup) displayLatest(); else load();
+      }
+    }
+    showStatus();
+  });
+  return sdk;
+}
+
+action.onclick = async () => {
+  feedError.textContent = "";
+  if (signedIn) {
+    store.del("dashpass"); pass = null;
+    try { await sdk.signOut(sdk.auth); location.reload(); }
+    catch { feedError.textContent = "Could not sign out. Try again."; }
+  } else {
+    login.hidden = false;
+    byId("email").focus();
+  }
+};
+byId("cancel").onclick = () => { login.reset(); login.hidden = true; feedError.textContent = ""; };
+login.onsubmit = async e => {
+  e.preventDefault();
+  const button = login.querySelector("button");
+  button.disabled = true;
+  feedError.textContent = "";
+  try {
+    const client = await connect();
+    await client.signIn(client.auth,byId("email").value.trim(),byId("password").value);
+  } catch (err) {
+    feedError.textContent = err.code === "auth/invalid-credential" ? "Check your Firebase email and password."
+      : "Live sign-in unavailable. Try again in a moment.";
+  } finally { button.disabled = false; byId("password").value = ""; }
+};
 load();
-timer = setInterval(load, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+if (store.get("dashLive")) connect().catch(() => { feedError.textContent = "Live service unavailable. Using the five-minute feed."; });
+setInterval(() => {
+  if (document.hidden) return;
+  showStatus();
+  if (!healthy() && seconds()-lastPoll >= 60) load();
+},5000);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { unsubscribe?.(); unsubscribe = null; }
+  else { watch(); showStatus(); load(); }
+});
 </script>
 </body>
 </html>
