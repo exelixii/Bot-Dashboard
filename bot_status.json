@@ -1,0 +1,20 @@
+{
+ "checked": "2026-12-23T21:54:12Z",
+ "bots": [
+  {
+   "name": "BitBot",
+   "state": "up",
+   "since": "2026-12-23T21:54:12Z"
+  },
+  {
+   "name": "Kalshi Mirror",
+   "state": "up",
+   "since": "2026-12-23T21:54:12Z"
+  },
+  {
+   "name": "NoviBot",
+   "state": "up",
+   "since": "2026-12-23T21:54:12Z"
+  }
+ ]
+}
