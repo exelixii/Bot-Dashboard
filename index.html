@@ -270,8 +270,9 @@ function render(){
       <span class="lab">${b.account_cash!=null ? "Account cash " + money(b.account_cash) : b.allowance_left!=null ? "Allowance left " + money(b.allowance_left) : ""}</span></div>`;
     if (b.status_reason && !b.armed) h += `<div class="note" style="margin:-4px 0 10px">${esc(b.status_reason)}</div>`;
     h += `<div class="card"><table><thead><tr><th></th><th>Profit</th><th>Wins</th><th>Losses</th><th>Win %</th></tr></thead><tbody>`;
-    for (const [key,name] of [["today","Today"],["ytd","Year"],["life","Lifetime"]]){
+    for (const [key,name] of [["today","Today"],["month","Month"],["ytd","Year"],["life","Lifetime"]]){
       const s = b.stats[key];
+      if (!s) continue;
       h += `<tr><td>${name}</td><td class="${cls(s.pnl)}"><b>${arrow(s.pnl)}${signed(s.pnl)}</b></td><td>${s.wins ?? "—"}</td><td>${s.losses ?? "—"}</td><td>${s.pct==null?"—":s.pct+"%"}</td></tr>`;
     }
     h += `</tbody></table></div>`;
