@@ -28,6 +28,7 @@ h1{font-size:18px;margin:0;font-weight:650}
 .upd{font-size:12px;color:var(--muted);text-align:right}
 .upd.stale{color:var(--bad);font-weight:600}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.sum .card:last-child:nth-child(odd){grid-column:1/-1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .lab{font-size:12px;color:var(--muted);margin-bottom:2px}
 .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -38,7 +39,7 @@ h1{font-size:18px;margin:0;font-weight:650}
 .tab{flex:1;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;padding:10px 4px;font:inherit;font-size:14px;
   display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
 .tab[aria-selected=true]{border-color:var(--series);box-shadow:inset 0 0 0 1px var(--series)}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
 .dot.ok{background:var(--good)} .dot.bad{background:var(--bad)} .dot.warn{background:var(--warn)}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;border:1px solid var(--line)}
 .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
@@ -91,7 +92,7 @@ svg{width:100%;height:auto;display:block;touch-action:pan-y}
 <script>
 "use strict";
 const TZ = "America/Los_Angeles";
-const BOTS = [["btc","BitBot"],["mirror","Kalshi Mirror"],["novig","NoviBot"]];
+const BOTS = [["btc","BitBot"],["mirror","Kalshi Mirror"],["novig","NoviBot"],["poly","PolyBot"]];
 let data = null, pass = null, tab = "btc", range = "7d";
 
 const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
@@ -206,10 +207,10 @@ function askPass(msg){
 }
 function show(html){ const a = document.getElementById("app"); a.innerHTML = html; }
 
-function dotClass(k){ const b = data.bots[k]; if (!b || !b.ok) return "bad"; if (k==="btc") return b.armed ? "ok" : "bad"; return b.armed ? "ok" : "warn"; }
+function dotClass(k){ const b = data.bots[k]; if (!b || !b.ok) return "bad"; if (k==="btc") return b.armed ? "ok" : "bad"; return b.armed == null ? "" : b.armed ? "ok" : "warn"; }
 
 function chart(k){
-  const hi = {btc:1, mirror:2, novig:3}[k];
+  const hi = {btc:1, mirror:2, novig:3, poly:4}[k];
   const now = data.generated, span = range==="24h" ? 86400 : range==="7d" ? 7*86400 : Infinity;
   let pts = data.history.filter(p => p[hi] != null && p[0] >= now - span).map(p => [p[0], p[hi]]);
   if (pts.length < 2) return `<div class="empty">The chart fills in as the collector runs (every 5 min).</div>`;
@@ -233,7 +234,7 @@ function chart(k){
 }
 function wireChart(k){
   const svg = document.getElementById("ch"); if (!svg) return;
-  const hi = {btc:1, mirror:2, novig:3}[k], now = data.generated, span = range==="24h" ? 86400 : range==="7d" ? 7*86400 : Infinity;
+  const hi = {btc:1, mirror:2, novig:3, poly:4}[k], now = data.generated, span = range==="24h" ? 86400 : range==="7d" ? 7*86400 : Infinity;
   const pts = data.history.filter(p => p[hi] != null && p[0] >= now - span);
   const x0 = pts[0][0], x1 = pts[pts.length-1][0], W = 340, L = 8, R = 8, cx = document.getElementById("cx"), tip = document.getElementById("tip"), cw = document.getElementById("cw");
   const move = (ev) => {
