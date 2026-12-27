@@ -35,7 +35,7 @@ h1{font-size:18px;margin:0;font-weight:650}
 .totals .card{container-type:inline-size}
 .totals .big{font-size:min(26px,14cqi);white-space:nowrap}
 .pos{color:var(--good)} .neg{color:var(--bad)}
-.tabs{display:flex;gap:6px;margin-bottom:12px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:5}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:5}
 .tab{flex:1;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;padding:10px 4px;font:inherit;font-size:14px;
   display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
 .tab[aria-selected=true]{border-color:var(--series);box-shadow:inset 0 0 0 1px var(--series)}
@@ -58,11 +58,6 @@ h2{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.04em;text-t
 .rec:first-child{border-top:0}
 .rec .s{color:var(--muted);font-size:12px}
 .rec .v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
-.chartbar{display:flex;gap:6px;margin-bottom:6px}
-.rng{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:8px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
-.rng[aria-pressed=true]{color:var(--text);border-color:var(--series)}
-svg{width:100%;height:auto;display:block;touch-action:pan-y}
-.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;white-space:nowrap}
 .note{font-size:12px;color:var(--muted);margin-top:8px}
 .err{border-color:var(--bad);color:var(--text);font-size:13px;margin-bottom:10px}
 .lock{max-width:340px;margin:20vh auto;text-align:center}
@@ -92,8 +87,8 @@ svg{width:100%;height:auto;display:block;touch-action:pan-y}
 <script>
 "use strict";
 const TZ = "America/Los_Angeles";
-const BOTS = [["btc","BitBot"],["mirror","KalshiBot"],["novig","NoviBot"],["poly","PolyBot"]];
-let data = null, pass = null, tab = "btc", range = "7d";
+const BOTS = [["btc","BitBot"],["mirror","KalshiBot"],["novig","NoviBot"],["poly","PolyBot"],["underdog","Underdog"]];
+let data = null, pass = null, tab = "btc";
 
 const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -209,47 +204,6 @@ function show(html){ const a = document.getElementById("app"); a.innerHTML = htm
 
 function dotClass(k){ const b = data.bots[k]; if (!b || !b.ok) return "bad"; if (k==="btc") return b.armed ? "ok" : "bad"; return b.armed == null ? "" : b.armed ? "ok" : "warn"; }
 
-function chart(k){
-  const hi = {btc:1, mirror:2, novig:3, poly:4}[k];
-  const now = data.generated, span = range==="24h" ? 86400 : range==="7d" ? 7*86400 : Infinity;
-  let pts = data.history.filter(p => p[hi] != null && p[0] >= now - span).map(p => [p[0], p[hi]]);
-  if (pts.length < 2) return `<div class="empty">The chart fills in as the collector runs (every 5 min).</div>`;
-  const W = 340, H = 150, L = 8, R = 8, T = 10, B = 18;
-  const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs); let y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
-  if (y1 - y0 < 0.5) { y1 += 0.25; y0 -= 0.25; }
-  const X = t => L + (W-L-R) * (t-x0) / ((x1-x0)||1), Y = v => T + (H-T-B) * (1 - (v-y0)/(y1-y0));
-  const d = pts.map((p,i) => (i?"L":"M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join(" ");
-  const last = pts[pts.length-1][1];
-  return `<div style="position:relative" id="cw">
-  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative profit, now ${signed(last)}" id="ch">
-    <line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-dasharray="3 3"/>
-    <path d="${d}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${X(x1)}" cy="${Y(last)}" r="4" fill="var(--series)" stroke="var(--card)" stroke-width="2"/>
-    <text x="${L}" y="${H-3}" fill="var(--muted)" font-size="10">${new Date(x0*1000).toLocaleDateString("en-US",{timeZone:TZ,month:"short",day:"numeric"})}</text>
-    <text x="${W-R}" y="${H-3}" fill="var(--muted)" font-size="10" text-anchor="end">now</text>
-    <text x="${L}" y="${Y(y1)+10}" fill="var(--muted)" font-size="10" stroke="var(--card)" stroke-width="3" paint-order="stroke">${signed(y1)}</text>
-    <line id="cx" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
-  </svg><div class="tip" id="tip" style="display:none"></div></div>`;
-}
-function wireChart(k){
-  const svg = document.getElementById("ch"); if (!svg) return;
-  const hi = {btc:1, mirror:2, novig:3, poly:4}[k], now = data.generated, span = range==="24h" ? 86400 : range==="7d" ? 7*86400 : Infinity;
-  const pts = data.history.filter(p => p[hi] != null && p[0] >= now - span);
-  const x0 = pts[0][0], x1 = pts[pts.length-1][0], W = 340, L = 8, R = 8, cx = document.getElementById("cx"), tip = document.getElementById("tip"), cw = document.getElementById("cw");
-  const move = (ev) => {
-    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W;
-    const t = x0 + (px - L) / (W-L-R) * (x1-x0); let best = pts[0];
-    for (const p of pts) if (Math.abs(p[0]-t) < Math.abs(best[0]-t)) best = p;
-    const bx = L + (W-L-R) * (best[0]-x0) / ((x1-x0)||1);
-    cx.setAttribute("x1", bx); cx.setAttribute("x2", bx); cx.style.display = "";
-    tip.style.display = ""; tip.innerHTML = `${esc(fmtTime(best[0]))}<br><b>${signed(best[hi])}</b>`;
-    tip.style.left = Math.min(Math.max(bx/W*r.width - 40, 0), r.width - 110) + "px"; tip.style.top = "0px";
-  };
-  svg.addEventListener("pointermove", move); svg.addEventListener("pointerdown", move);
-  svg.addEventListener("pointerleave", () => { cx.style.display = "none"; tip.style.display = "none"; });
-}
-
 function posCard(p){
   return `<div class="card pos-card"><div class="h">${esc(p.headline)}</div><div class="b">${esc(p.bet)}</div><div class="p">${esc(p.payout)}</div>
   ${p.auto_sell ? `<div class="a">↪ ${esc(p.auto_sell.text)} → <b class="${cls(p.auto_sell.profit)}">${signed(p.auto_sell.profit)}</b> if it sells</div>` : ""}</div>`;
@@ -259,10 +213,10 @@ function render(){
   const visibleBots = BOTS.filter(([k]) => data.bots[k]);
   if (!data.bots[tab]) tab = visibleBots[0][0];
   let h = `<header><h1>Bot Dashboard</h1><div class="upd"><span id="updated"></span><br><span id="checkedAt"></span></div></header>`;
-  const totals = [["today","today"],["month","this month"],["life","lifetime"]].map(([k,n]) => `<div class="card"><div class="lab">All bots ${n}</div><div class="big ${cls(data.total[k])}">${arrow(data.total[k])}${signed(data.total[k])}</div></div>`);
+  const totals = [["today","today"],["month","this month"],["ytd","this year"],["life","lifetime"]].map(([k,n]) => `<div class="card"><div class="lab">All bots ${n}</div><div class="big ${cls(data.total[k])}">${arrow(data.total[k])}${signed(data.total[k])}</div></div>`);
   const balances = (data.balances||[]).map(a => `<div class="card"><div class="lab">${esc(a.label)} balance${a.stale?" (old)":""}</div><div class="big">${money(a.total)}</div><div class="note" style="margin-top:2px">${money(a.cash)} cash${a.positions ? " + " + money(a.positions) + " open" : ""}</div></div>`);
   h += `<div class="sum totals">` + totals.map((t,i) => t + (balances[i] || "<div></div>")).join("") + `</div>`;
-  h += `<div class="tabs" role="tablist">` + visibleBots.map(([k,n]) => `<button class="tab" role="tab" data-k="${k}" aria-selected="${tab===k}"><span class="dot ${dotClass(k)}"></span>${n}</button>`).join("") + `</div>`;
+  h += `<div class="tabs" role="tablist">` + visibleBots.map(([k,n]) => `<button class="tab" role="tab" data-k="${k}" aria-selected="${tab===k}">${k==="underdog" ? "" : `<span class="dot ${dotClass(k)}"></span>`}${n}</button>`).join("") + `</div>`;
   const b = data.bots[tab];
   h += `<div id="panel">`;
   if (b.error) h += `<div class="card err">${b.stale ? "Showing the last good data. " : ""}Problem: ${esc(b.error)}</div>`;
@@ -279,14 +233,11 @@ function render(){
     h += `</tbody></table></div>`;
   }
   h += `<h2>Holding now</h2>` + ((b.open||[]).length ? b.open.map(posCard).join("") : `<div class="empty">Nothing open.</div>`);
-  h += `<h2>Profit over time</h2><div class="card"><div class="chartbar">` + [["24h","24 h"],["7d","7 days"],["all","All"]].map(([r,n]) => `<button class="rng" data-r="${r}" aria-pressed="${range===r}">${n}</button>`).join("") + `</div>${chart(tab)}</div>`;
-  h += `<h2>Recent</h2><div class="card">` + ((b.recent||[]).length ? b.recent.map(r => `<div class="rec"><div>${esc(r.label)}<div class="s">${esc(fmtTime(r.t))}${r.how ? " · " + esc(r.how) : ""}</div></div>${r.pnl==null ? `<div class="v">&nbsp;</div>` : `<div class="v ${cls(r.pnl)}">${arrow(r.pnl)}${signed(r.pnl)}</div>`}</div>`).join("") : `<div class="empty">Nothing yet since the reset.</div>`) + `</div>`;
+  h += `<h2>Recent</h2><div class="card">` + ((b.recent||[]).length ? b.recent.map(r => `<div class="rec"><div>${esc(r.label)}<div class="s">${esc(fmtTime(r.t))}${r.how ? " · " + esc(r.how) : ""}</div></div>${r.pnl==null ? `<div class="v">&nbsp;</div>` : `<div class="v ${cls(r.pnl)}">${arrow(r.pnl)}${signed(r.pnl)}</div>`}</div>`).join("") : `<div class="empty">Nothing yet.</div>`) + `</div>`;
   h += `</div>`;
   show(h);
   showStatus();
   document.querySelectorAll(".tab").forEach(el => el.onclick = () => { tab = el.dataset.k; render(); });
-  document.querySelectorAll(".rng").forEach(el => el.onclick = () => { range = el.dataset.r; render(); });
-  wireChart(tab);
 }
 function watch(){
   if (!signedIn || unsubscribe || document.hidden) return;
