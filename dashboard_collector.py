@@ -1351,12 +1351,12 @@ def selftest():
     # sells of something bought before the reset are ignored
     c2, o2 = mirror_compute([mk(T1, "yes", "sell", 50, 10, "z", 5000)], set(), lambda t: None, {}, 0, 6000, pf, lambda p, q: 0.0)
     assert not c2 and not o2
-    o = apply_adjust({"stats": {"today": {"pnl": 1.0}, "ytd": {"pnl": 2.0}, "life": {"pnl": 3.0}}}, -77.28, now, now)
-    assert o["stats"]["today"]["pnl"] == 1.0 and o["stats"]["ytd"]["pnl"] == -75.28 and o["stats"]["life"]["pnl"] == -74.28 and o["_life_pnl"] == -74.28
+    o = apply_adjust({"stats": {"today": {"pnl": 1.0}, "ytd": {"pnl": 2.0}, "life": {"pnl": 3.0}}}, -50.25, now, now)
+    assert o["stats"]["today"]["pnl"] == 1.0 and o["stats"]["ytd"]["pnl"] == -48.25 and o["stats"]["life"]["pnl"] == -47.25 and o["_life_pnl"] == -47.25
     assert apply_adjust({"stats": {"ytd": {"pnl": 1}, "life": {"pnl": 1}}}, 0, now, now)["stats"]["life"]["pnl"] == 1
-    # novig: a $154.39 withdrawal must not look like a loss; a deposit must not look like a win
-    fl = [(500.0, -154.39)]
-    assert novig_pnl(100.0, 211.65, 254.39, 400.0, 100.0, fl) == (0.0 + round(100.0 - 254.39 + 154.39, 2), round(100.0 - 211.65 + 154.39, 2))
+    # novig: a $150 withdrawal must not look like a loss; a deposit must not look like a win
+    fl = [(500.0, -150.0)]
+    assert novig_pnl(100.0, 200.0, 250.0, 400.0, 100.0, fl) == (0.0, 50.0)
     assert novig_pnl(150.0, 100.0, 100.0, 400.0, 100.0, [(450.0, 50.0)]) == (0.0, 0.0)     # deposit only
     assert novig_pnl(160.0, 100.0, 100.0, 400.0, 100.0, [(450.0, 50.0)]) == (10.0, 10.0)   # deposit + real win
     assert novig_pnl(100.0, 100.0, 100.0, 400.0, 100.0, [(50.0, 99.0)]) == (0.0, 0.0)      # flow before baseline ignored
@@ -1376,10 +1376,10 @@ def main():
     ap.add_argument("--reset", choices=["btc", "mirror", "novig", "poly", "all"])
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--adjust", nargs=2, metavar=("BOT", "AMOUNT"),
-                    help="add profit from before tracking began to Lifetime (and Year, during the year tracking began), e.g. --adjust novig 83.41 (btc | mirror | novig | poly)")
+                    help="add profit from before tracking began to Lifetime (and Year, during the year tracking began), e.g. --adjust novig 25.00 (btc | mirror | novig | poly)")
     ap.add_argument("--flow", nargs=2, metavar=("BOT", "AMOUNT"),
                     help="record money you moved INTO (+) or OUT of (-) the Novig account so it isn't counted as profit, "
-                         "e.g. --flow novig -154.39")
+                         "e.g. --flow novig -150.00")
     ap.add_argument("--flow-at", metavar="YYYY-MM-DD[THH:MM]", help="Pacific time the transfer happened (default: now)")
     a = ap.parse_args()
     if a.selftest:
