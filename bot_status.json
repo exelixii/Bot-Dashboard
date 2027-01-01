@@ -1,20 +1,20 @@
 {
- "checked": "2027-01-01T11:59:13Z",
+ "checked": "2027-01-01T12:04:30Z",
  "bots": [
   {
    "name": "BitBot",
-   "state": "up",
-   "since": "2026-12-23T21:54:12Z"
+   "state": "unknown",
+   "since": "2027-01-01T12:04:30Z"
   },
   {
    "name": "KalshiBot",
-   "state": "up",
-   "since": "2026-12-23T21:54:12Z"
+   "state": "unknown",
+   "since": "2027-01-01T12:04:30Z"
   },
   {
    "name": "NoviBot",
-   "state": "up",
-   "since": "2026-12-23T21:54:12Z"
+   "state": "unknown",
+   "since": "2027-01-01T12:04:30Z"
   }
  ]
 }
